@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Browser</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header id="toolbar">
+    <div class="nav">
+      <button id="back" type="button" aria-label="뒤로" disabled>←</button>
+      <button id="forward" type="button" aria-label="앞으로" disabled>→</button>
+      <button id="reload" type="button" aria-label="새로고침">↻</button>
+    </div>
+    <form id="address-form">
+      <input id="address" type="text" placeholder="주소 또는 검색어" autocomplete="off" spellcheck="false">
+    </form>
+    <button id="toggle-sidebar" type="button" aria-pressed="true">AI</button>
+  </header>
+  <aside id="sidebar">
+    <div id="log" aria-live="polite"></div>
+    <form id="ask-form">
+      <textarea id="question" rows="3" placeholder="이 페이지에 대해 물어보세요"></textarea>
+      <button id="ask" type="submit">보내기</button>
+    </form>
+    <details id="settings">
+      <summary>API 설정</summary>
+      <form id="settings-form">
+        <label>API 주소<input id="api-base" type="url" required></label>
+        <label>모델<input id="model" type="text" required></label>
+        <label>API 키<input id="api-key" type="password" autocomplete="off"></label>
+        <button type="submit">저장</button>
+        <p id="settings-status"></p>
+      </form>
+    </details>
+  </aside>
+  <script src="renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('fs')
+const os = require('os')
+const path = require('path')
+const { loadSettings, saveSettings } = require('../src/shared/settings')
+
+test('keeps unrelated fields when one setting changes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-browser-'))
+  const file = path.join(dir, 'settings.json')
+  saveSettings(file, { apiBase: 'https://example.test/v1', model: 'local-model', apiKey: 'secret' })
+  const saved = saveSettings(file, { apiKey: 'next' })
+  assert.equal(saved.apiBase, 'https://example.test/v1')
+  assert.equal(saved.model, 'local-model')
+  assert.equal(saved.apiKey, 'next')
+  assert.deepEqual(loadSettings(file), saved)
+  assert.deepEqual(loadSettings(path.join(dir, 'missing.json')).apiKey, '')
+})
