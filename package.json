@@ -1,0 +1,18 @@
+{
+  "name": "ai-browser",
+  "version": "0.1.0",
+  "private": true,
+  "description": "현재 페이지를 읽고 답하는 로컬 AI 브라우저",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --check src/main.js && node --check src/preload.js && node --check src/renderer/renderer.js && node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "electron": "45.6.1"
+  }
+}
