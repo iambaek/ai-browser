@@ -8,6 +8,8 @@
 
 #include <stdint.h>
 
+#include <algorithm>
+#include <array>
 #include <climits>
 #include <cstring>
 #include <memory>
@@ -26,6 +28,7 @@
 #include "base/json/json_reader.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
+#include "base/strings/string_view_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
@@ -158,37 +161,46 @@ bool DecryptChromeV10(std::string_view secret,
   if (cipher.size() > static_cast<size_t>(INT_MAX)) {
     return false;
   }
-  uint8_t key[16];
-  static constexpr uint8_t kSalt[] = {'s', 'a', 'l', 't', 'y', 's', 'a', 'l', 't'};
-  if (PKCS5_PBKDF2_HMAC(secret.data(), secret.size(), kSalt, sizeof(kSalt), 1003,
-                        EVP_sha1(), sizeof(key), key) != 1) {
+  std::array<uint8_t, 16> key{};
+  static constexpr auto kSalt =
+      std::to_array<uint8_t>({'s', 'a', 'l', 't', 'y', 's', 'a', 'l', 't'});
+  if (PKCS5_PBKDF2_HMAC(secret.data(), secret.size(), kSalt.data(), kSalt.size(),
+                        1003, EVP_sha1(), key.size(), key.data()) != 1) {
     return false;
   }
-  uint8_t iv[16];
-  UNSAFE_BUFFERS(std::memset(iv, ' ', sizeof(iv)));
+  std::array<uint8_t, 16> iv;
+  iv.fill(static_cast<uint8_t>(' '));
   bssl::UniquePtr<EVP_CIPHER_CTX> ctx(EVP_CIPHER_CTX_new());
-  if (!ctx ||
-      EVP_DecryptInit_ex(ctx.get(), EVP_aes_128_cbc(), nullptr, key, iv) != 1) {
-    OPENSSL_cleanse(key, sizeof(key));
+  if (!ctx || EVP_DecryptInit_ex(ctx.get(), EVP_aes_128_cbc(), nullptr,
+                                 key.data(), iv.data()) != 1) {
+    OPENSSL_cleanse(key.data(), key.size());
     return false;
   }
-  std::string plain(cipher.size() + 16, '\0');
+  std::vector<uint8_t> plain(cipher.size() + 16);
+  base::span<uint8_t> plain_bytes = base::as_writable_byte_span(plain);
   int out_len = 0;
   int final_len = 0;
-  const int update_ok = EVP_DecryptUpdate(
-      ctx.get(), reinterpret_cast<uint8_t*>(plain.data()), &out_len,
-      cipher.data(), static_cast<int>(cipher.size()));
-  const int final_ok =
-      update_ok == 1 &&
-      EVP_DecryptFinal_ex(
-          ctx.get(), base::span(reinterpret_cast<uint8_t*>(plain.data()), plain.size()).subspan(static_cast<size_t>(out_len)).data(),
-          &final_len) == 1;
-  OPENSSL_cleanse(key, sizeof(key));
-  if (!final_ok || out_len < 0 || final_len < 0) {
+  const int update_ok =
+      EVP_DecryptUpdate(ctx.get(), plain_bytes.data(), &out_len, cipher.data(),
+                        static_cast<int>(cipher.size()));
+  if (update_ok != 1 || out_len < 0 ||
+      static_cast<size_t>(out_len) > plain_bytes.size()) {
+    OPENSSL_cleanse(key.data(), key.size());
     return false;
   }
-  plain.resize(static_cast<size_t>(out_len + final_len));
-  *out = std::move(plain);
+  const int final_ok = EVP_DecryptFinal_ex(
+      ctx.get(), plain_bytes.subspan(static_cast<size_t>(out_len)).data(),
+      &final_len);
+  OPENSSL_cleanse(key.data(), key.size());
+  if (final_ok != 1 || final_len < 0) {
+    return false;
+  }
+  const size_t total =
+      static_cast<size_t>(out_len) + static_cast<size_t>(final_len);
+  if (total > plain.size()) {
+    return false;
+  }
+  *out = std::string(base::as_string_view(plain_bytes.first(total)));
   return true;
 }
 
@@ -196,9 +208,11 @@ void MaybeStripHostHash(std::string_view host, std::string* plaintext) {
   if (!plaintext || plaintext->size() <= SHA256_DIGEST_LENGTH) {
     return;
   }
-  uint8_t digest[SHA256_DIGEST_LENGTH];
-  SHA256(reinterpret_cast<const uint8_t*>(host.data()), host.size(), digest);
-  if (UNSAFE_BUFFERS(std::memcmp(plaintext->data(), digest, SHA256_DIGEST_LENGTH)) == 0) {
+  std::array<uint8_t, SHA256_DIGEST_LENGTH> digest{};
+  SHA256(base::as_byte_span(host).data(), host.size(), digest.data());
+  base::span<const uint8_t> prefix =
+      base::as_byte_span(*plaintext).first(SHA256_DIGEST_LENGTH);
+  if (std::ranges::equal(prefix, digest)) {
     plaintext->erase(0, SHA256_DIGEST_LENGTH);
   }
 }
@@ -208,11 +222,10 @@ class Sqlite {
   explicit Sqlite(const base::FilePath& path) {
     const std::string native = path.value();
     sqlite3* opened = nullptr;
-  const int sqlite_status = sqlite3_open_v2(
-      native.c_str(), &opened, SQLITE_OPEN_READONLY, nullptr);
-  db_ = opened;
-  if (sqlite_status !=
-        SQLITE_OK) {
+    const int sqlite_status = sqlite3_open_v2(
+        native.c_str(), &opened, SQLITE_OPEN_READONLY, nullptr);
+    db_ = opened;
+    if (sqlite_status != SQLITE_OK) {
       error_ = db_ ? sqlite3_errmsg(db_) : "sqlite open failed";
       Close();
     }
@@ -295,15 +308,21 @@ void ReadBookmarks(const base::FilePath& dir, Payload* out) {
     out->warnings.Append("Chrome Bookmarks has no roots");
     return;
   }
-  const char* names[] = {"bookmark_bar", "other", "synced"};
-  const char* titles[] = {"Bookmarks bar", "Other bookmarks", "Mobile bookmarks"};
-  for (size_t i = 0; i < 3; ++i) {
-    const base::DictValue* root = roots->FindDict(names[i]);
+  static constexpr struct {
+    const char* name;
+    const char* title;
+  } kRoots[] = {
+      {"bookmark_bar", "Bookmarks bar"},
+      {"other", "Other bookmarks"},
+      {"synced", "Mobile bookmarks"},
+  };
+  for (const auto& root_info : kRoots) {
+    const base::DictValue* root = roots->FindDict(root_info.name);
     if (!root) {
       continue;
     }
     BookmarkItem folder = ParseBookmark(*root);
-    folder.name = titles[i];
+    folder.name = root_info.title;
     folder.url.clear();
     out->bookmark_roots.push_back(std::move(folder));
   }
@@ -372,9 +391,9 @@ void ReadPasswords(const base::FilePath& db_path,
       continue;
     }
     std::string password;
-    base::span<const uint8_t> encrypted(
-        reinterpret_cast<const uint8_t*>(blob),
-        static_cast<size_t>(blob_size));
+    // SAFETY: sqlite3_column_blob() returns blob_size bytes.
+    base::span<const uint8_t> encrypted = UNSAFE_BUFFERS(base::span(
+        reinterpret_cast<const uint8_t*>(blob), static_cast<size_t>(blob_size)));
     if (!DecryptChromeV10(secret, encrypted, &password) || password.empty()) {
       ++skipped;
       continue;
@@ -437,13 +456,10 @@ void ReadCookies(const base::FilePath& db_path,
   int skipped = 0;
   int partitioned = 0;
   while (sqlite3_step(stmt) == SQLITE_ROW) {
-    if (have_partition && sqlite3_column_type(stmt, 11) != SQLITE_NULL) {
-      if (const unsigned char* key = sqlite3_column_text(stmt, 11)) {
-        if (key[0] != '\0') {
-          ++partitioned;
-          continue;
-        }
-      }
+    if (have_partition && sqlite3_column_type(stmt, 11) != SQLITE_NULL &&
+        sqlite3_column_bytes(stmt, 11) > 0) {
+      ++partitioned;
+      continue;
     }
     std::string host;
     if (const unsigned char* text = sqlite3_column_text(stmt, 0)) {
@@ -464,9 +480,10 @@ void ReadCookies(const base::FilePath& db_path,
         ++skipped;
         continue;
       }
-      base::span<const uint8_t> encrypted(
+      // SAFETY: sqlite3_column_blob() returns blob_size bytes.
+      base::span<const uint8_t> encrypted = UNSAFE_BUFFERS(base::span(
           reinterpret_cast<const uint8_t*>(blob),
-          static_cast<size_t>(blob_size));
+          static_cast<size_t>(blob_size)));
       if (!DecryptChromeV10(secret, encrypted, &value)) {
         ++skipped;
         continue;
