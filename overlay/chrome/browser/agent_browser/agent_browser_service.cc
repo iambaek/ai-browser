@@ -25,6 +25,7 @@
 #include "base/strings/string_util.h"
 #include "base/synchronization/waitable_event.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/threading/thread_restrictions.h"
 #include "base/time/time.h"
 #include "chrome/browser/agent_browser/agent_browser_constants.h"
 #include "chrome/browser/agent_browser/agent_browser_focus_mac.h"
@@ -392,6 +393,9 @@ void AgentBrowserService::MaybePromptImport() {
       command_line->HasSwitch("headless")) {
     return;
   }
+  // The UI thread rejects blocking calls once the message loop is running.
+  // The file checks, the modal prompt, and the keychain read stay synchronous.
+  base::ScopedAllowBlocking allow_blocking;
   const base::FilePath dir = StateDir();
   if (dir.empty() || base::PathExists(dir.AppendASCII("import-prompted"))) {
     return;
