@@ -25,12 +25,13 @@
 #include "base/strings/string_util.h"
 #include "base/synchronization/waitable_event.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "chrome/browser/agent_browser/agent_browser_constants.h"
+#include "chrome/browser/agent_browser/agent_browser_focus_mac.h"
 #include "chrome/browser/agent_browser/agent_browser_onboarding.h"
 #include "chrome/browser/agent_browser/agent_browser_importer.h"
 #include "chrome/browser/profiles/profile.h"
-#include "chrome/browser/ui/simple_message_box.h"
 #include "content/public/browser/browser_task_traits.h"
 #include "content/public/browser/browser_thread.h"
 #include "crypto/random.h"
@@ -43,7 +44,6 @@
 #include "net/server/http_server_response_info.h"
 #include "net/socket/tcp_server_socket.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
-#include "ui/gfx/native_ui_types.h"
 
 namespace agent_browser {
 namespace {
@@ -143,6 +143,32 @@ base::FilePath StateDir() {
 void WriteSecretFile(const base::FilePath& path, std::string_view contents) {
   base::WriteFile(path, contents);
   base::SetPosixFilePermissions(path, 0600);
+}
+
+bool ChromeImportAvailable() {
+  const base::FilePath dir = StateDir();
+  if (dir.empty() || base::PathExists(dir.AppendASCII("import-prompted"))) {
+    return false;
+  }
+  base::FilePath home;
+  if (!base::PathService::Get(base::DIR_HOME, &home)) {
+    return false;
+  }
+  const base::FilePath local_state = home.Append("Library")
+                                         .Append("Application Support")
+                                         .Append("Google")
+                                         .Append("Chrome")
+                                         .Append("Local State");
+  return base::PathExists(local_state);
+}
+
+void MarkImportPrompted() {
+  const base::FilePath dir = StateDir();
+  if (dir.empty()) {
+    return;
+  }
+  base::CreateDirectory(dir);
+  WriteSecretFile(dir.AppendASCII("import-prompted"), "1");
 }
 
 const base::DictValue* BodyDict(const std::string& body,
@@ -393,39 +419,21 @@ void AgentBrowserService::MaybePromptImport() {
       command_line->HasSwitch("headless")) {
     return;
   }
-  const base::FilePath dir = StateDir();
-  if (dir.empty() || base::PathExists(dir.AppendASCII("import-prompted"))) {
-    return;
-  }
-  base::FilePath home;
-  if (!base::PathService::Get(base::DIR_HOME, &home)) {
-    return;
-  }
-  const base::FilePath local_state = home.Append("Library")
-                                         .Append("Application Support")
-                                         .Append("Google")
-                                         .Append("Chrome")
-                                         .Append("Local State");
-  if (!base::PathExists(local_state)) {
-    return;
-  }
-  chrome::ShowQuestionMessageBoxAsync(
-      gfx::NativeWindow(), u"Agent Browser",
-      u"Google Chrome의 북마크, 방문 기록, 비밀번호, 쿠키를 이 프로필로 "
-      u"가져올까요? 비밀번호와 쿠키를 복호화하려면 macOS 키체인 승인이 "
-      u"필요합니다. 데이터는 이 Mac 밖으로 나가지 않습니다.",
+  // PathExists is a blocking call. The UI thread rejects those once the
+  // message loop is running, so the checks run on the thread pool.
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+      base::BindOnce(&ChromeImportAvailable),
       base::BindOnce(
-          [](base::WeakPtr<AgentBrowserService> self,
-             chrome::MessageBoxResult result) {
-            if (!self) {
+          [](base::WeakPtr<AgentBrowserService> self, bool should_prompt) {
+            if (!self || !should_prompt || self->shutdown_) {
               return;
             }
-            const base::FilePath dir = StateDir();
-            if (!dir.empty()) {
-              base::CreateDirectory(dir);
-              WriteSecretFile(dir.AppendASCII("import-prompted"), "1");
-            }
-            self->OnPromptResult(result == chrome::MESSAGE_BOX_RESULT_YES);
+            const bool accepted = AskToImportChrome();
+            base::ThreadPool::PostTask(
+                FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
+                base::BindOnce(&MarkImportPrompted));
+            self->OnPromptResult(accepted);
           },
           weak_factory_.GetWeakPtr()));
 }
