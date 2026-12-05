@@ -25,7 +25,7 @@
 #include "base/strings/string_util.h"
 #include "base/synchronization/waitable_event.h"
 #include "base/task/sequenced_task_runner.h"
-#include "base/threading/thread_restrictions.h"
+#include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "chrome/browser/agent_browser/agent_browser_constants.h"
 #include "chrome/browser/agent_browser/agent_browser_focus_mac.h"
@@ -143,6 +143,32 @@ base::FilePath StateDir() {
 void WriteSecretFile(const base::FilePath& path, std::string_view contents) {
   base::WriteFile(path, contents);
   base::SetPosixFilePermissions(path, 0600);
+}
+
+bool ChromeImportAvailable() {
+  const base::FilePath dir = StateDir();
+  if (dir.empty() || base::PathExists(dir.AppendASCII("import-prompted"))) {
+    return false;
+  }
+  base::FilePath home;
+  if (!base::PathService::Get(base::DIR_HOME, &home)) {
+    return false;
+  }
+  const base::FilePath local_state = home.Append("Library")
+                                         .Append("Application Support")
+                                         .Append("Google")
+                                         .Append("Chrome")
+                                         .Append("Local State");
+  return base::PathExists(local_state);
+}
+
+void MarkImportPrompted() {
+  const base::FilePath dir = StateDir();
+  if (dir.empty()) {
+    return;
+  }
+  base::CreateDirectory(dir);
+  WriteSecretFile(dir.AppendASCII("import-prompted"), "1");
 }
 
 const base::DictValue* BodyDict(const std::string& body,
@@ -393,31 +419,23 @@ void AgentBrowserService::MaybePromptImport() {
       command_line->HasSwitch("headless")) {
     return;
   }
-  // The UI thread rejects blocking calls once the message loop is running.
-  // The file checks, the modal prompt, and the keychain read stay synchronous.
-  base::ScopedAllowBlocking allow_blocking;
-  const base::FilePath dir = StateDir();
-  if (dir.empty() || base::PathExists(dir.AppendASCII("import-prompted"))) {
-    return;
-  }
-  base::FilePath home;
-  if (!base::PathService::Get(base::DIR_HOME, &home)) {
-    return;
-  }
-  const base::FilePath local_state = home.Append("Library")
-                                         .Append("Application Support")
-                                         .Append("Google")
-                                         .Append("Chrome")
-                                         .Append("Local State");
-  if (!base::PathExists(local_state)) {
-    return;
-  }
-  const bool accepted = AskToImportChrome();
-  if (!dir.empty()) {
-    base::CreateDirectory(dir);
-    WriteSecretFile(dir.AppendASCII("import-prompted"), "1");
-  }
-  OnPromptResult(accepted);
+  // PathExists is a blocking call. The UI thread rejects those once the
+  // message loop is running, so the checks run on the thread pool.
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+      base::BindOnce(&ChromeImportAvailable),
+      base::BindOnce(
+          [](base::WeakPtr<AgentBrowserService> self, bool should_prompt) {
+            if (!self || !should_prompt || self->shutdown_) {
+              return;
+            }
+            const bool accepted = AskToImportChrome();
+            base::ThreadPool::PostTask(
+                FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
+                base::BindOnce(&MarkImportPrompted));
+            self->OnPromptResult(accepted);
+          },
+          weak_factory_.GetWeakPtr()));
 }
 
 void AgentBrowserService::OnPromptResult(bool accepted) {
