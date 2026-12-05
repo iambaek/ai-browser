@@ -241,10 +241,12 @@ class Sqlite {
 
  private:
   void Close() {
-    if (db_) {
-      sqlite3_close(db_);
-      db_ = nullptr;
+    if (!db_) {
+      return;
     }
+    // sqlite3_close frees the handle. Drop the raw_ptr first so PartitionAlloc
+    // does not treat the release as a dangling pointer.
+    sqlite3_close(db_.ExtractAsDangling());
   }
   raw_ptr<sqlite3> db_ = nullptr;
   std::string error_;
