@@ -27,10 +27,10 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "chrome/browser/agent_browser/agent_browser_constants.h"
+#include "chrome/browser/agent_browser/agent_browser_focus_mac.h"
 #include "chrome/browser/agent_browser/agent_browser_onboarding.h"
 #include "chrome/browser/agent_browser/agent_browser_importer.h"
 #include "chrome/browser/profiles/profile.h"
-#include "chrome/browser/ui/simple_message_box.h"
 #include "content/public/browser/browser_task_traits.h"
 #include "content/public/browser/browser_thread.h"
 #include "crypto/random.h"
@@ -43,7 +43,6 @@
 #include "net/server/http_server_response_info.h"
 #include "net/socket/tcp_server_socket.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
-#include "ui/gfx/native_ui_types.h"
 
 namespace agent_browser {
 namespace {
@@ -409,25 +408,12 @@ void AgentBrowserService::MaybePromptImport() {
   if (!base::PathExists(local_state)) {
     return;
   }
-  chrome::ShowQuestionMessageBoxAsync(
-      gfx::NativeWindow(), u"Agent Browser",
-      u"Google Chrome의 북마크, 방문 기록, 비밀번호, 쿠키를 이 프로필로 "
-      u"가져올까요? 비밀번호와 쿠키를 복호화하려면 macOS 키체인 승인이 "
-      u"필요합니다. 데이터는 이 Mac 밖으로 나가지 않습니다.",
-      base::BindOnce(
-          [](base::WeakPtr<AgentBrowserService> self,
-             chrome::MessageBoxResult result) {
-            if (!self) {
-              return;
-            }
-            const base::FilePath dir = StateDir();
-            if (!dir.empty()) {
-              base::CreateDirectory(dir);
-              WriteSecretFile(dir.AppendASCII("import-prompted"), "1");
-            }
-            self->OnPromptResult(result == chrome::MESSAGE_BOX_RESULT_YES);
-          },
-          weak_factory_.GetWeakPtr()));
+  const bool accepted = AskToImportChrome();
+  if (!dir.empty()) {
+    base::CreateDirectory(dir);
+    WriteSecretFile(dir.AppendASCII("import-prompted"), "1");
+  }
+  OnPromptResult(accepted);
 }
 
 void AgentBrowserService::OnPromptResult(bool accepted) {

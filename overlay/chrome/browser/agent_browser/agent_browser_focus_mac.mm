@@ -21,4 +21,19 @@ void SuppressSpaceActivation(gfx::NativeWindow window) {
   [ns_window orderWindow:NSWindowBelow relativeTo:0];
 }
 
+bool AskToImportChrome() {
+  @autoreleasepool {
+    NSAlert* alert = [[NSAlert alloc] init];
+    alert.messageText = @"Google Chrome 데이터 가져오기";
+    alert.informativeText =
+        @"북마크, 방문 기록, 비밀번호, 쿠키를 이 프로필로 가져옵니다. "
+        @"비밀번호와 쿠키를 복호화하려면 macOS 키체인 승인이 필요합니다. "
+        @"데이터는 이 Mac 밖으로 나가지 않습니다.";
+    [alert addButtonWithTitle:@"가져오기"];
+    [alert addButtonWithTitle:@"나중에"];
+    alert.alertStyle = NSAlertStyleInformational;
+    return [alert runModal] == NSAlertFirstButtonReturn;
+  }
+}
+
 }  // namespace agent_browser

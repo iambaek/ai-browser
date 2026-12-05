@@ -13,6 +13,10 @@ namespace agent_browser {
 // activating the application. The user's window stays in front.
 void SuppressSpaceActivation(gfx::NativeWindow window);
 
+// Asks whether to import the local Google Chrome profile. Button titles are
+// literal strings so a missing Chromium .pak string cannot CHECK-fail.
+bool AskToImportChrome();
+
 }  // namespace agent_browser
 
 #endif  // CHROME_BROWSER_AGENT_BROWSER_AGENT_BROWSER_FOCUS_MAC_H_
