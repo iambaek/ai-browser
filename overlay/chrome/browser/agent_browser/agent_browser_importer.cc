@@ -205,15 +205,16 @@ bool DecryptChromeV10(std::string_view secret,
 }
 
 void MaybeStripHostHash(std::string_view host, std::string* plaintext) {
-  if (!plaintext || plaintext->size() <= SHA256_DIGEST_LENGTH) {
+  constexpr size_t kSha256Length = SHA256_DIGEST_LENGTH;
+  if (!plaintext || plaintext->size() <= kSha256Length) {
     return;
   }
-  std::array<uint8_t, SHA256_DIGEST_LENGTH> digest{};
+  std::array<uint8_t, kSha256Length> digest{};
   SHA256(base::as_byte_span(host).data(), host.size(), digest.data());
   base::span<const uint8_t> prefix =
-      base::as_byte_span(*plaintext).first(SHA256_DIGEST_LENGTH);
+      base::as_byte_span(*plaintext).first(kSha256Length);
   if (std::ranges::equal(prefix, digest)) {
-    plaintext->erase(0, SHA256_DIGEST_LENGTH);
+    plaintext->erase(0, kSha256Length);
   }
 }
 
