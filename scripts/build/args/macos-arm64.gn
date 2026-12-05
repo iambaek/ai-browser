@@ -1,0 +1,16 @@
+# Release build for an Apple Silicon Mac with about 24GB of unified memory.
+# is_official_build stays off: that flag enables thin LTO, and the link can
+# exceed 24GB. is_debug=false still produces an optimized (-O2/-O3) binary.
+is_debug = false
+is_official_build = false
+is_component_build = false
+symbol_level = 0
+blink_symbol_level = 0
+enable_dsyms = false
+enable_stripping = true
+target_cpu = "arm64"
+# H.264/AAC so everyday video and audio work. Redistributing a build with
+# these codecs may require a patent license; this flag only turns on the
+# code Chromium already ships behind the flag.
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"

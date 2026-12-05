@@ -1,0 +1,14 @@
+# Optional official-style build. Needs substantially more than 24GB during
+# the thin-LTO link and a longer build. chrome_pgo_phase=0 skips the
+# official PGO profile download.
+is_debug = false
+is_official_build = true
+is_component_build = false
+symbol_level = 0
+blink_symbol_level = 0
+enable_dsyms = false
+enable_stripping = true
+target_cpu = "arm64"
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+chrome_pgo_phase = 0

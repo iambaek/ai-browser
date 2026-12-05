@@ -1,0 +1,9 @@
+# Pinned Chromium stable release used by this fork.
+# macOS stable channel as of 2026-12-01. Do not vendor the tree; scripts/fetch.sh
+# checks this commit out and scripts/apply.sh patches it.
+version=158.0.8127.108
+tag=158.0.8127.108
+commit=5ff9b21a37fbc784561076fb23670ae4694bb605
+channel=stable
+target_os=mac
+target_cpu=arm64

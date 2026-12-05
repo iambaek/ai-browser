@@ -1,0 +1,8 @@
+# Patches against Chromium 158.0.8127.108
+# (5ff9b21a37fbc784561076fb23670ae4694bb605).
+# Applied with patch -p1 from src/ by scripts/apply.sh.
+0001-branding.patch
+0002-product-name.patch
+0003-mac-product-dir.patch
+0004-startup-hook.patch
+0005-build-gn.patch

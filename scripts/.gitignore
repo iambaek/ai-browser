@@ -1,0 +1,7 @@
+.chromium/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+*.app
+out/

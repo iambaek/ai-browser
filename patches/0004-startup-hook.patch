@@ -1,0 +1,18 @@
+--- a/chrome/browser/chrome_browser_main.cc
++++ b/chrome/browser/chrome_browser_main.cc
+@@ -331,6 +331,7 @@
+ #include "chrome/browser/chrome_browser_main_win.h"
+ #elif BUILDFLAG(IS_MAC)
+ #include "chrome/browser/chrome_browser_main_mac.h"
++#include "chrome/browser/agent_browser/agent_browser_extra_parts.h"
+ #elif BUILDFLAG(IS_CHROMEOS)
+ #include "chrome/browser/ash/main_parts/chrome_browser_main_parts_ash.h"
+ #elif BUILDFLAG(IS_LINUX)
+@@ -822,6 +823,7 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+   main_parts->AddParts(std::make_unique<ChromeBrowserMainExtraPartsMac>());
++  main_parts->AddParts(std::make_unique<agent_browser::AgentBrowserExtraParts>());
+ #endif
+ 
+ #if BUILDFLAG(IS_CHROMEOS)

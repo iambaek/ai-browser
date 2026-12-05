@@ -1,0 +1,48 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1799,6 +1799,29 @@
+ 
+   if (is_mac) {
+     sources += [
++      "agent_browser/agent_browser_batch.cc",
++      "agent_browser/agent_browser_constants.h",
++      "agent_browser/agent_browser_crypto_mac.h",
++      "agent_browser/agent_browser_crypto_mac.mm",
++      "agent_browser/agent_browser_extra_parts.cc",
++      "agent_browser/agent_browser_extra_parts.h",
++      "agent_browser/agent_browser_focus_mac.h",
++      "agent_browser/agent_browser_focus_mac.mm",
++      "agent_browser/agent_browser_import_extras.cc",
++      "agent_browser/agent_browser_import_extras.h",
++      "agent_browser/agent_browser_importer.cc",
++      "agent_browser/agent_browser_importer.h",
++      "agent_browser/agent_browser_onboarding.cc",
++      "agent_browser/agent_browser_onboarding.h",
++      "agent_browser/agent_browser_service.cc",
++      "agent_browser/agent_browser_service.h",
++      "agent_browser/agent_browser_snapshot.cc",
++      "agent_browser/agent_browser_space.cc",
++      "agent_browser/agent_browser_space.h",
++      "agent_browser/agent_browser_spaces.cc",
++      "agent_browser/agent_browser_spaces.h",
++      "agent_browser/page_session.cc",
++      "agent_browser/page_session.h",
+       "app_controller_mac.mm",
+       "browser_process_platform_part_mac.mm",
+       "chrome_browser_application_mac.mm",
+@@ -1815,8 +1838,16 @@
+       "shutdown_watchdog_mac.h",
+     ]
+ 
++
+     deps += [
+       ":app_controller_mac",
++      "//components/bookmarks/browser",
++      "//components/sessions",
++      "//components/tab_groups",
++      "//extensions/browser",
++      "//third_party/boringssl",
++      "//third_party/sqlite",
+       ":chrome_browser_application_mac",
+       ":chrome_browser_main_mac",
+       ":fullscreen",

@@ -1,0 +1,14 @@
+# Same release settings as macos-arm64.gn, plus the Widevine compile hook.
+# This does not download or bundle Google's CDM. Playback still needs a
+# signed Widevine component, which this repository does not ship.
+is_debug = false
+is_official_build = false
+is_component_build = false
+symbol_level = 0
+blink_symbol_level = 0
+enable_dsyms = false
+enable_stripping = true
+target_cpu = "arm64"
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+enable_widevine = true
